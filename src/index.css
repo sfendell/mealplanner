@@ -379,9 +379,16 @@ body {
   flex-shrink: 0;
 }
 
-.shopping-list h3 {
+.shopping-list h3,
+.shopping-list-title {
   color: #155724;
   margin-bottom: 15px;
+}
+
+.shopping-list-sync-hint {
+  font-size: 0.75rem;
+  font-weight: normal;
+  color: #5a6b5a;
 }
 
 .shopping-item {

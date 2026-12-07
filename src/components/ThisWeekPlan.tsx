@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SHEET_EDIT_URL, SHOPPING_CHECKS_TAB, THIS_WEEK_TAB } from "../config";
 import {
   cachedShoppingChecks,
@@ -96,6 +96,9 @@ function mergeSavedIntoWeek(
   });
 }
 
+const CHECKS_SYNC_DEBOUNCE_MS = 2_500;
+const CHECKS_SYNC_INTERVAL_MS = 20_000;
+
 function checksEqual(a: ShoppingCheckRow[], b: ShoppingCheckRow[]): boolean {
   if (a.length !== b.length) return false;
   return a.every((row, i) => {
@@ -118,10 +121,13 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
   const saveIdRef = useRef(0);
   const checksSaveIdRef = useRef(0);
   const checksHydratedRef = useRef(false);
+  const pendingChecksRef = useRef<ShoppingCheckRow[] | null>(null);
+  const checksDirtyRef = useRef(false);
+  const checksDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [signedIn, setSignedIn] = useState(() => Boolean(getStoredAccessToken()));
   const [signingIn, setSigningIn] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [checksSaving, setChecksSaving] = useState(false);
+  const [checksSyncPending, setChecksSyncPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [checkRows, setCheckRows] = useState<ShoppingCheckRow[]>(
@@ -149,15 +155,24 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
 
   const todayKey = toDateKey(new Date());
 
-  const persistChecks = async (rows: ShoppingCheckRow[]) => {
+  const flushChecks = useCallback(async () => {
+    if (!checksDirtyRef.current || !pendingChecksRef.current) return;
     if (!isGoogleAuthConfigured()) return;
 
+    const rows = pendingChecksRef.current;
     const saveId = ++checksSaveIdRef.current;
-    setChecksSaving(true);
     try {
       const token = await ensureGoogleSheetsAccess();
       setSignedIn(true);
       await saveShoppingChecks(token, rows);
+      if (saveId !== checksSaveIdRef.current) return;
+      if (
+        pendingChecksRef.current &&
+        checksEqual(pendingChecksRef.current, rows)
+      ) {
+        checksDirtyRef.current = false;
+        setChecksSyncPending(false);
+      }
     } catch (err) {
       console.error(err);
       if (saveId === checksSaveIdRef.current) {
@@ -166,12 +181,35 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
           err instanceof Error ? err.message : "Failed to save shopping checks"
         );
       }
-    } finally {
-      if (saveId === checksSaveIdRef.current) {
-        setChecksSaving(false);
-      }
     }
-  };
+  }, []);
+
+  const scheduleChecksSync = useCallback(
+    (rows: ShoppingCheckRow[]) => {
+      if (!signedIn || !isGoogleAuthConfigured()) return;
+      pendingChecksRef.current = rows;
+      checksDirtyRef.current = true;
+      setChecksSyncPending(true);
+      if (checksDebounceRef.current) {
+        clearTimeout(checksDebounceRef.current);
+      }
+      checksDebounceRef.current = setTimeout(() => {
+        checksDebounceRef.current = null;
+        void flushChecks();
+      }, CHECKS_SYNC_DEBOUNCE_MS);
+    },
+    [flushChecks, signedIn]
+  );
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (checksDirtyRef.current) void flushChecks();
+    }, CHECKS_SYNC_INTERVAL_MS);
+    return () => {
+      window.clearInterval(intervalId);
+      if (checksDebounceRef.current) clearTimeout(checksDebounceRef.current);
+    };
+  }, [flushChecks]);
 
   const load = async ({ fresh }: { fresh: boolean }) => {
     if (fresh) {
@@ -208,10 +246,10 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     setCheckRows((prev) => {
       const merged = mergeShoppingChecks(shoppingItems, prev);
       if (checksEqual(merged, prev)) return prev;
-      if (signedIn) void persistChecks(merged);
+      scheduleChecksSync(merged);
       return merged;
     });
-  }, [shoppingItems, signedIn]);
+  }, [shoppingItems, scheduleChecksSync]);
 
   const promptSignIn = async () => {
     if (!isGoogleAuthConfigured()) {
@@ -302,7 +340,7 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
       const next = prev.map((row) =>
         row.ingredient === ingredient ? { ...row, checked: !row.checked } : row
       );
-      void persistChecks(next);
+      scheduleChecksSync(next);
       return next;
     });
   };
@@ -335,9 +373,9 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
       >
         <h2 style={{ margin: 0 }}>This Week's Plan</h2>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {(saving || checksSaving || status) && (
+          {(saving || status) && (
             <span style={{ color: "#666", fontSize: 14 }}>
-              {saving ? "Saving..." : checksSaving ? "Saving list..." : status}
+              {saving ? "Saving..." : status}
             </span>
           )}
           <a
@@ -369,8 +407,8 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
       <p style={{ color: "#666", marginBottom: 20 }}>
         Today through the next week. Meal plan is stored in{" "}
         <strong>{THIS_WEEK_TAB}</strong>. Shopping checkboxes sync to{" "}
-        <strong>{SHOPPING_CHECKS_TAB}</strong> (unchecked automatically when an
-        amount changes or the item leaves the list).
+        <strong>{SHOPPING_CHECKS_TAB}</strong> every ~20s (and after you pause
+        clicking). Unchecked when an amount changes or the item leaves the list.
       </p>
 
       {error && (
@@ -429,7 +467,12 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
         </div>
 
         <aside className="shopping-list this-week-shopping">
-          <h3>Shopping List</h3>
+          <h3 className="shopping-list-title">
+            Shopping List
+            {signedIn && checksSyncPending && (
+              <span className="shopping-list-sync-hint"> · not synced yet</span>
+            )}
+          </h3>
           {shoppingItems.length === 0 ? (
             <p>Pick meals to see everything you need to buy.</p>
           ) : (
@@ -444,7 +487,7 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
                     type="checkbox"
                     className="shopping-item-checkbox"
                     checked={checked}
-                    disabled={!signedIn || signingIn || checksSaving}
+                    disabled={!signedIn || signingIn}
                     onChange={() => toggleShoppingItem(item.name)}
                   />
                   <span className={checked ? "shopping-item-done" : undefined}>
