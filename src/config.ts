@@ -6,6 +6,8 @@ export const SHEET_EDIT_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID
 export const MEALS_TAB = "Meals";
 export const PREP_TAB = "Prep";
 export const THIS_WEEK_TAB = "This Week";
+/** Checkbox state for This Week shopping list (ingredient + quantity + checked). */
+export const SHOPPING_CHECKS_TAB = "Shopping Checks";
 
 /**
  * OAuth 2.0 Web Client ID from Google Cloud Console.

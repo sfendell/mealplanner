@@ -10,6 +10,7 @@ Tabs:
 - **Meals** — columns: `Title`, `Quantity`, `Ingredient` (one row per ingredient)
 - **Prep** — columns: `Key`, `Instruction`
 - **This Week** — columns: `Date`, `Day`, `Meal` (created automatically on first save)
+- **Shopping Checks** — columns: `Ingredient`, `Quantity`, `Checked` — syncs with This Week shopping list checkboxes; changing a meal resets an item when its quantity changes or it drops off the list
 
 ## Saving this week's plan
 

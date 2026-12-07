@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { SHEET_EDIT_URL, THIS_WEEK_TAB } from "../config";
+import { SHEET_EDIT_URL, SHOPPING_CHECKS_TAB, THIS_WEEK_TAB } from "../config";
+import {
+  cachedShoppingChecks,
+  fetchShoppingChecks,
+  mergeShoppingChecks,
+  saveShoppingChecks,
+} from "../data/shoppingListSheet";
 import {
   cachedThisWeekPlan,
   fetchThisWeekPlan,
@@ -12,7 +18,7 @@ import {
   getStoredAccessToken,
   isGoogleAuthConfigured,
 } from "../lib/googleAuth";
-import type { Meal, WeeklyPlanDay } from "../types";
+import type { Meal, ShoppingCheckRow, WeeklyPlanDay } from "../types";
 import { toTitleCase } from "../utils/format";
 import {
   dayLabel,
@@ -90,21 +96,16 @@ function mergeSavedIntoWeek(
   });
 }
 
-const SHOPPING_CHECKED_KEY = "mealprep_this_week_shopping_checked";
-
-function readCheckedShoppingItems(): Set<string> {
-  try {
-    const raw = localStorage.getItem(SHOPPING_CHECKED_KEY);
-    if (!raw) return new Set();
-    const parsed = JSON.parse(raw) as string[];
-    return new Set(Array.isArray(parsed) ? parsed : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function writeCheckedShoppingItems(checked: Set<string>) {
-  localStorage.setItem(SHOPPING_CHECKED_KEY, JSON.stringify([...checked]));
+function checksEqual(a: ShoppingCheckRow[], b: ShoppingCheckRow[]): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((row, i) => {
+    const other = b[i];
+    return (
+      row.ingredient === other.ingredient &&
+      row.quantity === other.quantity &&
+      row.checked === other.checked
+    );
+  });
 }
 
 function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
@@ -115,11 +116,17 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
   const [loading, setLoading] = useState(initialCache === null);
   const editedRef = useRef(false);
   const saveIdRef = useRef(0);
+  const checksSaveIdRef = useRef(0);
+  const checksHydratedRef = useRef(false);
   const [signedIn, setSignedIn] = useState(() => Boolean(getStoredAccessToken()));
   const [signingIn, setSigningIn] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [checksSaving, setChecksSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  const [checkRows, setCheckRows] = useState<ShoppingCheckRow[]>(
+    () => cachedShoppingChecks() ?? []
+  );
 
   const meals = useMemo(
     () =>
@@ -140,32 +147,30 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     [days, meals]
   );
 
-  const [checkedItems, setCheckedItems] = useState(readCheckedShoppingItems);
   const todayKey = toDateKey(new Date());
 
-  useEffect(() => {
-    const valid = new Set(shoppingItems.map((item) => item.name));
-    setCheckedItems((prev) => {
-      const next = new Set([...prev].filter((key) => valid.has(key)));
-      if (
-        next.size === prev.size &&
-        [...next].every((key) => prev.has(key))
-      ) {
-        return prev;
-      }
-      writeCheckedShoppingItems(next);
-      return next;
-    });
-  }, [shoppingItems]);
+  const persistChecks = async (rows: ShoppingCheckRow[]) => {
+    if (!isGoogleAuthConfigured()) return;
 
-  const toggleShoppingItem = (name: string) => {
-    setCheckedItems((prev) => {
-      const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      writeCheckedShoppingItems(next);
-      return next;
-    });
+    const saveId = ++checksSaveIdRef.current;
+    setChecksSaving(true);
+    try {
+      const token = await ensureGoogleSheetsAccess();
+      setSignedIn(true);
+      await saveShoppingChecks(token, rows);
+    } catch (err) {
+      console.error(err);
+      if (saveId === checksSaveIdRef.current) {
+        setSignedIn(false);
+        setError(
+          err instanceof Error ? err.message : "Failed to save shopping checks"
+        );
+      }
+    } finally {
+      if (saveId === checksSaveIdRef.current) {
+        setChecksSaving(false);
+      }
+    }
   };
 
   const load = async ({ fresh }: { fresh: boolean }) => {
@@ -176,11 +181,18 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     setError(null);
     setStatus(null);
     try {
-      const saved = await fetchThisWeekPlan({ fresh });
-      // A background refresh must not clobber edits made while it was loading.
+      const [savedPlan, savedChecks] = await Promise.all([
+        fetchThisWeekPlan({ fresh }),
+        fetchShoppingChecks({ fresh }),
+      ]);
+      const nextDays = mergeSavedIntoWeek(upcomingWeekDays(), savedPlan);
       if (!editedRef.current) {
-        setDays(mergeSavedIntoWeek(upcomingWeekDays(), saved));
+        setDays(nextDays);
       }
+      setCheckRows(
+        mergeShoppingChecks(buildShoppingList(nextDays, meals), savedChecks)
+      );
+      checksHydratedRef.current = true;
     } catch (err) {
       console.error(err);
       setError(
@@ -190,6 +202,16 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!checksHydratedRef.current) return;
+    setCheckRows((prev) => {
+      const merged = mergeShoppingChecks(shoppingItems, prev);
+      if (checksEqual(merged, prev)) return prev;
+      if (signedIn) void persistChecks(merged);
+      return merged;
+    });
+  }, [shoppingItems, signedIn]);
 
   const promptSignIn = async () => {
     if (!isGoogleAuthConfigured()) {
@@ -205,8 +227,11 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     if (!alreadySignedIn) setSigningIn(true);
     setError(null);
     try {
-      await ensureGoogleSheetsAccess();
+      const token = await ensureGoogleSheetsAccess();
       setSignedIn(true);
+      const merged = mergeShoppingChecks(shoppingItems, checkRows);
+      setCheckRows(merged);
+      await saveShoppingChecks(token, merged);
     } catch (err) {
       console.error(err);
       setSignedIn(false);
@@ -268,6 +293,26 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     });
   };
 
+  const toggleShoppingItem = (ingredient: string) => {
+    if (!signedIn) {
+      void promptSignIn();
+      return;
+    }
+    setCheckRows((prev) => {
+      const next = prev.map((row) =>
+        row.ingredient === ingredient ? { ...row, checked: !row.checked } : row
+      );
+      void persistChecks(next);
+      return next;
+    });
+  };
+
+  const checkedByIngredient = useMemo(() => {
+    const map = new Map<string, boolean>();
+    checkRows.forEach((row) => map.set(row.ingredient, row.checked));
+    return map;
+  }, [checkRows]);
+
   if (loading) {
     return (
       <div style={{ textAlign: "center", padding: "40px" }}>
@@ -290,9 +335,9 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
       >
         <h2 style={{ margin: 0 }}>This Week's Plan</h2>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {(saving || status) && (
+          {(saving || checksSaving || status) && (
             <span style={{ color: "#666", fontSize: 14 }}>
-              {saving ? "Saving..." : status}
+              {saving ? "Saving..." : checksSaving ? "Saving list..." : status}
             </span>
           )}
           <a
@@ -322,9 +367,10 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
       </div>
 
       <p style={{ color: "#666", marginBottom: 20 }}>
-        Today through the next week. Changes save automatically. Shopping list
-        updates live on the right. Stored in the{" "}
-        <strong>{THIS_WEEK_TAB}</strong> sheet tab.
+        Today through the next week. Meal plan is stored in{" "}
+        <strong>{THIS_WEEK_TAB}</strong>. Shopping checkboxes sync to{" "}
+        <strong>{SHOPPING_CHECKS_TAB}</strong> (unchecked automatically when an
+        amount changes or the item leaves the list).
       </p>
 
       {error && (
@@ -388,7 +434,7 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
             <p>Pick meals to see everything you need to buy.</p>
           ) : (
             shoppingItems.map((item) => {
-              const checked = checkedItems.has(item.name);
+              const checked = checkedByIngredient.get(item.name) ?? false;
               return (
                 <label
                   key={item.name}
@@ -398,6 +444,7 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
                     type="checkbox"
                     className="shopping-item-checkbox"
                     checked={checked}
+                    disabled={!signedIn || signingIn || checksSaving}
                     onChange={() => toggleShoppingItem(item.name)}
                   />
                   <span className={checked ? "shopping-item-done" : undefined}>

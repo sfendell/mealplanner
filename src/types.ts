@@ -18,6 +18,12 @@ export type WeeklyPlanDay = {
   meal: PlanMealValue; // meal title lowercase, eatout, leftovers, or ""
 };
 
+export type ShoppingCheckRow = {
+  ingredient: string;
+  quantity: string;
+  checked: boolean;
+};
+
 export type WeeklyPlanState = {
   monday: string | null;
   tuesday: string | null;

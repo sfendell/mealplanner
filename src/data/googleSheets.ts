@@ -1,5 +1,11 @@
 import type { Ingredient, Meal } from "../types";
-import { MEALS_TAB, PREP_TAB, SHEET_ID, THIS_WEEK_TAB } from "../config";
+import {
+  MEALS_TAB,
+  PREP_TAB,
+  SHOPPING_CHECKS_TAB,
+  SHEET_ID,
+  THIS_WEEK_TAB,
+} from "../config";
 
 type GvizCell = { v?: string | number | boolean | null; f?: string };
 type GvizRow = { c: Array<GvizCell | null> };
@@ -113,7 +119,7 @@ export function primeSheetRows(sheetName: string, rows: string[][]): void {
 
 /** Start loading every tab the app needs, before React renders. */
 export function prefetchSheets(): void {
-  [MEALS_TAB, PREP_TAB, THIS_WEEK_TAB].forEach((tab) => {
+  [MEALS_TAB, PREP_TAB, THIS_WEEK_TAB, SHOPPING_CHECKS_TAB].forEach((tab) => {
     loadSheetRows(tab).catch(() => undefined);
   });
 }
