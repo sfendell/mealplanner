@@ -90,6 +90,23 @@ function mergeSavedIntoWeek(
   });
 }
 
+const SHOPPING_CHECKED_KEY = "mealprep_this_week_shopping_checked";
+
+function readCheckedShoppingItems(): Set<string> {
+  try {
+    const raw = localStorage.getItem(SHOPPING_CHECKED_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as string[];
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeCheckedShoppingItems(checked: Set<string>) {
+  localStorage.setItem(SHOPPING_CHECKED_KEY, JSON.stringify([...checked]));
+}
+
 function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
   const [initialCache] = useState(() => cachedThisWeekPlan());
   const [days, setDays] = useState<WeeklyPlanDay[]>(() =>
@@ -122,7 +139,34 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     () => buildShoppingList(days, meals),
     [days, meals]
   );
+
+  const [checkedItems, setCheckedItems] = useState(readCheckedShoppingItems);
   const todayKey = toDateKey(new Date());
+
+  useEffect(() => {
+    const valid = new Set(shoppingItems.map((item) => item.name));
+    setCheckedItems((prev) => {
+      const next = new Set([...prev].filter((key) => valid.has(key)));
+      if (
+        next.size === prev.size &&
+        [...next].every((key) => prev.has(key))
+      ) {
+        return prev;
+      }
+      writeCheckedShoppingItems(next);
+      return next;
+    });
+  }, [shoppingItems]);
+
+  const toggleShoppingItem = (name: string) => {
+    setCheckedItems((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      writeCheckedShoppingItems(next);
+      return next;
+    });
+  };
 
   const load = async ({ fresh }: { fresh: boolean }) => {
     if (fresh) {
@@ -343,14 +387,26 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
           {shoppingItems.length === 0 ? (
             <p>Pick meals to see everything you need to buy.</p>
           ) : (
-            shoppingItems.map((item) => (
-              <div key={item.name} className="shopping-item">
-                <span>
-                  {item.quantity ? `${item.quantity} ` : ""}
-                  {toTitleCase(item.name)}
-                </span>
-              </div>
-            ))
+            shoppingItems.map((item) => {
+              const checked = checkedItems.has(item.name);
+              return (
+                <label
+                  key={item.name}
+                  className="shopping-item shopping-item-checkrow"
+                >
+                  <input
+                    type="checkbox"
+                    className="shopping-item-checkbox"
+                    checked={checked}
+                    onChange={() => toggleShoppingItem(item.name)}
+                  />
+                  <span className={checked ? "shopping-item-done" : undefined}>
+                    {item.quantity ? `${item.quantity} ` : ""}
+                    {toTitleCase(item.name)}
+                  </span>
+                </label>
+              );
+            })
           )}
         </aside>
       </div>

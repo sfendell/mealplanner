@@ -1,5 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import PrepCalendar from "./PrepCalendar";
+import ShoppingListActions from "./ShoppingListActions";
+import { shoppingLineLabel } from "../utils/checklist";
 import { toTitleCase } from "../utils/format";
 import { DAY_NAMES, DAY_LABELS } from "../constants";
 import {
@@ -173,6 +175,16 @@ function MealPlan({
     if (!a.isBoolean && b.isBoolean) return -1;
     return a.ingredient.localeCompare(b.ingredient);
   });
+  const checklistLines = useMemo(
+    () =>
+      shoppingItems.map((item) =>
+        shoppingLineLabel(
+          item.ingredient,
+          item.isBoolean ? null : item.quantity
+        )
+      ),
+    [shoppingItems]
+  );
   const meals = Array.from(mealsMap.values()).sort((a, b) =>
     a.title.localeCompare(b.title)
   );
@@ -346,7 +358,10 @@ function MealPlan({
 
       {shoppingItems.length > 0 && (
         <div className="shopping-list">
-          <h3>Shopping List</h3>
+          <div className="shopping-list-header">
+            <h3>Shopping List</h3>
+            <ShoppingListActions lines={checklistLines} />
+          </div>
           <div>
             {shoppingItems.map((item, index) => (
               <div key={index} className="shopping-item">
