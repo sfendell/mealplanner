@@ -1,0 +1,12 @@
+#!/bin/sh
+# MealPrep: always push via the sfendell GitHub account.
+if ! command -v gh >/dev/null 2>&1; then
+  exit 0
+fi
+active=$(gh api user -q .login 2>/dev/null) || exit 0
+if [ "$active" != "sfendell" ]; then
+  echo "MealPlanner push blocked: active gh account is '$active', not sfendell."
+  echo "Run: gh auth switch -h github.com -u sfendell"
+  exit 1
+fi
+exit 0

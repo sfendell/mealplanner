@@ -15,6 +15,11 @@ if [[ $1" == "meals.txt" ]]; then
 fi
 ```
 
+## GitHub / Git (this repo only)
+- **Always** use GitHub account **sfendell** for commits and pushes: `gh auth switch -h github.com -u sfendell`
+- Git author for this repo: **Sam Fendell** `<sfendell91@gmail.com>` (set in local `.git/config`)
+- Never push `mealplanner` as **preunbb** — the pre-push hook enforces sfendell
+
 ## Project Guidelines
 - Always alphabetize meals.txt after editing
 - Keep ingredients organized (quantified first, then unquantified)
