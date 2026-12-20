@@ -259,19 +259,8 @@ function MealPlan({
     <div>
       <h2>Weekly Meal Plan</h2>
 
-      <div
-        className="custom-days-input"
-        style={{
-          marginTop: "10px",
-          display: "flex",
-          alignItems: "center",
-          gap: "10px",
-        }}
-      >
-        <label
-          htmlFor="customStartDay"
-          style={{ margin: 0, fontSize: "0.9rem" }}
-        >
+      <div className="custom-days-input">
+        <label htmlFor="customStartDay">
           Start Day:
         </label>
         <select
@@ -287,7 +276,6 @@ function MealPlan({
             }
           }}
           className="form-control"
-          style={{ width: "80px", padding: "6px 8px", fontSize: "0.8rem" }}
         >
           {Object.entries(DAY_LABELS).map(([key, label]) => (
             <option key={key} value={key}>
@@ -296,7 +284,7 @@ function MealPlan({
           ))}
         </select>
 
-        <label htmlFor="customEndDay" style={{ margin: 0, fontSize: "0.9rem" }}>
+        <label htmlFor="customEndDay">
           End Day:
         </label>
         <select
@@ -312,7 +300,6 @@ function MealPlan({
             }
           }}
           className="form-control"
-          style={{ width: "80px", padding: "6px 8px", fontSize: "0.8rem" }}
         >
           <option value="">Single Day</option>
           {Object.entries(DAY_LABELS).map(([key, label]) => (
@@ -328,15 +315,7 @@ function MealPlan({
           <div key={key} className="week-day compact">
             <h4>{label}</h4>
             {date && (
-              <div
-                style={{
-                  fontSize: "0.8rem",
-                  color: "#666",
-                  marginBottom: "5px",
-                }}
-              >
-                {date.toLocaleDateString()}
-              </div>
+              <div className="day-meta">{date.toLocaleDateString()}</div>
             )}
             <select
               className="form-control compact"
@@ -367,12 +346,14 @@ function MealPlan({
               <div key={index} className="shopping-item">
                 <span>
                   {item.isBoolean ? (
-                    <span style={{ color: "#666", fontStyle: "italic" }}>
+                    <span className="ingredient-plain">
                       {toTitleCase(item.ingredient)}
                     </span>
                   ) : (
                     <>
-                      {item.quantity ? `${item.quantity} ` : ""}
+                      {item.quantity ? (
+                        <span className="item-qty">{item.quantity}</span>
+                      ) : null}
                       {toTitleCase(item.ingredient)}
                     </>
                   )}
@@ -399,18 +380,14 @@ function MealPlan({
         />
       )}
 
-      <div style={{ marginTop: 32, textAlign: "center" }}>
+      <div className="save-row">
         <button
           className="btn btn-primary"
           onClick={handleSaveThisWeek}
           disabled={saving}
-          style={{ fontSize: "1.1rem", padding: "12px 32px" }}
         >
           {saving ? "Saving..." : "Save as This Week's Plan"}
         </button>
-        <p style={{ marginTop: 8, fontSize: "0.8rem", color: "#666" }}>
-          Saves the plan to the This Week tab in Google Sheets (no email)
-        </p>
       </div>
     </div>
   );

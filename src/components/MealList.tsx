@@ -14,18 +14,9 @@ function MealList({
 
   return (
     <div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-      >
-        <h2 style={{ margin: 0 }}>My Meals</h2>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+      <div className="section-head">
+        <h2>My Meals</h2>
+        <div className="section-actions">
           <a
             className="btn btn-secondary btn-sm"
             href={SHEET_EDIT_URL}
@@ -52,7 +43,7 @@ function MealList({
           </p>
         </div>
       ) : (
-        <div>
+        <div className="meals-grid">
           {meals.map((meal) => (
             <div key={meal.id} className="meal-card">
               <div className="meal-title">{toTitleCase(meal.title)}</div>

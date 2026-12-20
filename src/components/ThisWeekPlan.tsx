@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  PANTRY_TAB,
-  SHEET_EDIT_URL,
-  SHOPPING_CHECKS_TAB,
-  THIS_WEEK_TAB,
-} from "../config";
+import { SHEET_EDIT_URL } from "../config";
 import { cachedPantry, fetchPantry, inStockSet } from "../data/pantrySheet";
 import {
   cachedShoppingChecks,
@@ -419,28 +414,17 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
 
   if (loading) {
     return (
-      <div style={{ textAlign: "center", padding: "40px" }}>
-        Loading this week's plan...
-      </div>
+      <div className="loading-state">Loading this week's plan...</div>
     );
   }
 
   return (
     <div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-      >
-        <h2 style={{ margin: 0 }}>This Week's Plan</h2>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      <div className="section-head">
+        <h2>This Week's Plan</h2>
+        <div className="section-actions">
           {(saving || status) && (
-            <span style={{ color: "#666", fontSize: 14 }}>
+            <span className="status-note">
               {saving ? "Saving..." : status}
             </span>
           )}
@@ -470,26 +454,8 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
         </div>
       </div>
 
-      <p style={{ color: "#666", marginBottom: 20 }}>
-        Today through the next week. Meal plan is stored in{" "}
-        <strong>{THIS_WEEK_TAB}</strong>. Shopping checkboxes sync to{" "}
-        <strong>{SHOPPING_CHECKS_TAB}</strong> every ~20s (and after you pause
-        clicking). Ingredients marked in stock on <strong>{PANTRY_TAB}</strong>{" "}
-        are checked off when they are added. Checked items move to the bottom;
-        unchecking puts them back in order. An item is unchecked when its
-        amount changes or it leaves the list.
-      </p>
-
       {error && (
-        <div
-          style={{
-            background: "#f8d7da",
-            color: "#721c24",
-            padding: 12,
-            borderRadius: 8,
-            marginBottom: 16,
-          }}
-        >
+        <div className="banner-error">
           {error}
         </div>
       )}
@@ -566,7 +532,9 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
                     onChange={() => toggleShoppingItem(item.name)}
                   />
                   <span className={checked ? "shopping-item-done" : undefined}>
-                    {item.quantity ? `${item.quantity} ` : ""}
+                    {item.quantity ? (
+                      <span className="item-qty">{item.quantity}</span>
+                    ) : null}
                     {toTitleCase(item.name)}
                   </span>
                   {pantryNames.has(item.name) && (

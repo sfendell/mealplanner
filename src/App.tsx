@@ -92,7 +92,7 @@ function App() {
       <div className="container">
         <Header />
         <div className="content">
-          <div style={{ textAlign: "center", padding: "40px" }}>
+          <div className="loading-state">
             Loading meals from Google Sheets...
           </div>
         </div>
@@ -110,7 +110,6 @@ function App() {
             <p>{error}</p>
             <button
               className="btn btn-primary"
-              style={{ marginTop: 16 }}
               onClick={() => loadData({ fresh: true })}
             >
               Retry

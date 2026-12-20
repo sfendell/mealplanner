@@ -90,15 +90,7 @@ const PrepCalendar = ({ selectedMeals, prepInstructions, mealsMap, days }) => {
           <div key={key} className="calendar-day">
             <h4>{label}</h4>
             {date && (
-              <div
-                style={{
-                  fontSize: "0.8rem",
-                  color: "#666",
-                  marginBottom: "5px",
-                }}
-              >
-                {date.toLocaleDateString()}
-              </div>
+              <div className="day-meta">{date.toLocaleDateString()}</div>
             )}
             <div className="prep-list">
               {prepWork[key] && prepWork[key].length > 0 ? (

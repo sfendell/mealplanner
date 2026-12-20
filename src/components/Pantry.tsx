@@ -140,25 +140,12 @@ function Pantry() {
     });
   };
 
-  const inStockCount = sorted.filter((item) => item.inStock).length;
-
   return (
     <div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-          marginBottom: 16,
-        }}
-      >
-        <h2 style={{ margin: 0 }}>Pantry</h2>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          {saving && (
-            <span style={{ color: "#666", fontSize: 14 }}>Saving...</span>
-          )}
+      <div className="section-head">
+        <h2>Pantry</h2>
+        <div className="section-actions">
+          {saving && <span className="status-note">Saving...</span>}
           <a
             className="btn btn-secondary btn-sm"
             href={SHEET_EDIT_URL}
@@ -185,36 +172,14 @@ function Pantry() {
         </div>
       </div>
 
-      <p style={{ color: "#666", marginBottom: 20 }}>
-        Staples from the <strong>{PANTRY_TAB}</strong> sheet. Check an
-        ingredient when you have it on hand. In-stock ingredients are checked
-        off automatically when they are added to the weekly shopping list.
-        {sorted.length > 0 && (
-          <>
-            {" "}
-            {inStockCount} of {sorted.length} in stock.
-          </>
-        )}
-      </p>
-
       {error && (
-        <div
-          style={{
-            background: "#f8d7da",
-            color: "#721c24",
-            padding: 12,
-            borderRadius: 8,
-            marginBottom: 16,
-          }}
-        >
+        <div className="banner-error">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div style={{ textAlign: "center", padding: "40px" }}>
-          Loading pantry...
-        </div>
+        <div className="loading-state">Loading pantry...</div>
       ) : sorted.length === 0 ? (
         <div className="empty-state">
           <h3>No pantry items yet</h3>
