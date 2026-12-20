@@ -22,6 +22,16 @@ export type ShoppingCheckRow = {
   ingredient: string;
   quantity: string;
   checked: boolean;
+  /**
+   * Pantry in-stock value last applied to this line.
+   * Null until the pantry sheet has been applied once.
+   */
+  pantryStock: boolean | null;
+};
+
+export type PantryItem = {
+  ingredient: string;
+  inStock: boolean;
 };
 
 export type WeeklyPlanState = {

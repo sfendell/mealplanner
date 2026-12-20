@@ -10,7 +10,8 @@ Tabs:
 - **Meals** — columns: `Title`, `Quantity`, `Ingredient` (one row per ingredient)
 - **Prep** — columns: `Key`, `Instruction`
 - **This Week** — columns: `Date`, `Day`, `Meal` (created automatically on first save)
-- **Shopping Checks** — columns: `Ingredient`, `Quantity`, `Checked` — syncs with This Week shopping list checkboxes; changing a meal resets an item when its quantity changes or it drops off the list
+- **Shopping Checks** — columns: `Ingredient`, `Quantity`, `Checked`, `Pantry Stock` — syncs with This Week shopping list checkboxes; changing a meal resets an item when its quantity changes or it drops off the list. `Pantry Stock` records the in-stock value last applied so an unchecked item stays unchecked until that staple's pantry status changes
+- **Pantry** — columns: `Ingredient`, `In stock?` — staples you keep on hand. In-stock ingredients are checked off when they are added to the weekly shopping list
 
 ## Saving this week's plan
 

@@ -8,6 +8,8 @@ export const PREP_TAB = "Prep";
 export const THIS_WEEK_TAB = "This Week";
 /** Checkbox state for This Week shopping list (ingredient + quantity + checked). */
 export const SHOPPING_CHECKS_TAB = "Shopping Checks";
+/** Staples on hand. Columns: Ingredient, In stock? */
+export const PANTRY_TAB = "Pantry";
 
 /**
  * OAuth 2.0 Web Client ID from Google Cloud Console.

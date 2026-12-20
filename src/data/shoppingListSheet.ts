@@ -1,7 +1,11 @@
 import { SHOPPING_CHECKS_TAB, SHEET_ID } from "../config";
 import { clearStoredAccessToken } from "../lib/googleAuth";
 import type { ShoppingCheckRow } from "../types";
+import { quantityKey } from "../utils/shoppingChecks";
 import { loadSheetRows, primeSheetRows, readCachedRows } from "./googleSheets";
+
+export { mergeShoppingChecks, orderCheckedLast, quantityKey } from "../utils/shoppingChecks";
+export type { ShoppingListItem } from "../utils/shoppingChecks";
 
 type SheetMeta = {
   sheets?: Array<{
@@ -36,19 +40,20 @@ async function sheetsFetch(
 
 let shoppingChecksSheetExists = false;
 
-export function quantityKey(quantity: string | null | undefined): string {
-  return (quantity ?? "").trim();
-}
-
 function parseChecked(value: string): boolean {
   const normalized = value.trim().toLowerCase();
   return ["true", "yes", "y", "1", "x", "✓", "checked"].includes(normalized);
 }
 
+function parseOptionalBool(value: string | undefined): boolean | null {
+  if (value === undefined || value.trim() === "") return null;
+  return parseChecked(value);
+}
+
 export function parseShoppingChecks(rows: string[][]): ShoppingCheckRow[] {
   if (rows.length === 0) return [];
 
-  const header = rows[0].map((h) => h.toLowerCase());
+  const header = rows[0].map((h) => h.toLowerCase().trim());
   const ingredientIdx = header.findIndex(
     (h) => h === "ingredient" || h === "ingredients" || h === "item"
   );
@@ -57,6 +62,9 @@ export function parseShoppingChecks(rows: string[][]): ShoppingCheckRow[] {
   );
   const checkedIdx = header.findIndex(
     (h) => h === "checked" || h === "done" || h === "purchased"
+  );
+  const pantryIdx = header.findIndex(
+    (h) => h === "pantry stock" || h === "pantry"
   );
 
   if (ingredientIdx === -1 || checkedIdx === -1) return [];
@@ -69,6 +77,7 @@ export function parseShoppingChecks(rows: string[][]): ShoppingCheckRow[] {
       ingredient,
       quantity: quantityIdx >= 0 ? quantityKey(row[quantityIdx]) : "",
       checked: parseChecked(row[checkedIdx] || ""),
+      pantryStock: pantryIdx >= 0 ? parseOptionalBool(row[pantryIdx]) : null,
     });
   }
   return items;
@@ -92,32 +101,14 @@ export function cachedShoppingChecks(): ShoppingCheckRow[] | null {
   return parseShoppingChecks(rows);
 }
 
-export type ShoppingListItem = {
-  name: string;
-  quantity: string | null;
-};
-
-/** Uncheck when quantity changes or the item drops off the list. */
-export function mergeShoppingChecks(
-  items: ShoppingListItem[],
-  saved: ShoppingCheckRow[]
-): ShoppingCheckRow[] {
-  const savedMap = new Map(saved.map((row) => [row.ingredient, row]));
-  return items.map((item) => {
-    const qty = quantityKey(item.quantity);
-    const prev = savedMap.get(item.name);
-    const checked = Boolean(prev && prev.quantity === qty && prev.checked);
-    return { ingredient: item.name, quantity: qty, checked };
-  });
-}
-
 function rowsFromChecks(checks: ShoppingCheckRow[]): string[][] {
   return [
-    ["Ingredient", "Quantity", "Checked"],
+    ["Ingredient", "Quantity", "Checked", "Pantry Stock"],
     ...checks.map((row) => [
       row.ingredient,
       row.quantity,
       row.checked ? "TRUE" : "FALSE",
+      row.pantryStock == null ? "" : row.pantryStock ? "TRUE" : "FALSE",
     ]),
   ];
 }
@@ -168,7 +159,7 @@ export async function saveShoppingChecks(
   await ensureShoppingChecksSheet(accessToken);
 
   const values = rowsFromChecks(checks);
-  const range = encodeURIComponent(`'${SHOPPING_CHECKS_TAB}'!A:C`);
+  const range = encodeURIComponent(`'${SHOPPING_CHECKS_TAB}'!A:D`);
   const clearRes = await sheetsFetch(accessToken, `/values/${range}:clear`, {
     method: "POST",
     body: JSON.stringify({}),

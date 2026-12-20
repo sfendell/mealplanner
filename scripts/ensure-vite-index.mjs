@@ -10,7 +10,7 @@ if (!sheetId) {
 }
 
 // Keep in sync with the tabs prefetched in src/data/googleSheets.ts.
-const tabs = ["Meals", "Prep", "This Week", "Shopping Checks"];
+const tabs = ["Meals", "Prep", "This Week", "Shopping Checks", "Pantry"];
 const preloads = tabs
   .map(
     (tab) =>

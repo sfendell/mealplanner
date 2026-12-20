@@ -52,6 +52,7 @@ body {
 .tabs {
   display: flex;
   justify-content: center;
+  flex-wrap: wrap;
   margin-bottom: 30px;
   background: white;
   border-radius: 10px;
@@ -419,6 +420,28 @@ body {
   color: #5a6b5a;
 }
 
+.shopping-item-sunk {
+  margin-top: 10px;
+  border-top: 1px dashed #8fbc8f;
+  padding-top: 12px;
+}
+
+.shopping-item-pantry {
+  margin-left: auto;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #1b5e20;
+  background: #d9f2d9;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.pantry-list {
+  max-width: 520px;
+  margin-top: 0;
+}
+
 .shopping-item:last-child {
   border-bottom: none;
 }
@@ -445,6 +468,11 @@ body {
 
   .content {
     padding: 20px;
+  }
+
+  .tab {
+    padding: 10px 14px;
+    font-size: 0.95rem;
   }
 
   .meal-plan-grid {

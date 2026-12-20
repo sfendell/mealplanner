@@ -1,6 +1,7 @@
 import type { Ingredient, Meal } from "../types";
 import {
   MEALS_TAB,
+  PANTRY_TAB,
   PREP_TAB,
   SHOPPING_CHECKS_TAB,
   SHEET_ID,
@@ -119,9 +120,11 @@ export function primeSheetRows(sheetName: string, rows: string[][]): void {
 
 /** Start loading every tab the app needs, before React renders. */
 export function prefetchSheets(): void {
-  [MEALS_TAB, PREP_TAB, THIS_WEEK_TAB, SHOPPING_CHECKS_TAB].forEach((tab) => {
-    loadSheetRows(tab).catch(() => undefined);
-  });
+  [MEALS_TAB, PREP_TAB, THIS_WEEK_TAB, SHOPPING_CHECKS_TAB, PANTRY_TAB].forEach(
+    (tab) => {
+      loadSheetRows(tab).catch(() => undefined);
+    }
+  );
 }
 
 export function readCachedRows(sheetName: string): string[][] | null {

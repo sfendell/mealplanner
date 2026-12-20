@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import MealPlan from "./components/MealPlan";
 import MealList from "./components/MealList";
+import Pantry from "./components/Pantry";
 import ThisWeekPlan from "./components/ThisWeekPlan";
 import { MEALS_TAB, PREP_TAB, SHEET_EDIT_URL } from "./config";
 import {
@@ -132,6 +133,12 @@ function App() {
           This Week's Plan
         </button>
         <button
+          className={`tab ${activeTab === "pantry" ? "active" : ""}`}
+          onClick={() => setActiveTab("pantry")}
+        >
+          Pantry
+        </button>
+        <button
           className={`tab ${activeTab === "plan" ? "active" : ""}`}
           onClick={() => setActiveTab("plan")}
         >
@@ -149,6 +156,7 @@ function App() {
         {activeTab === "this-week" && (
           <ThisWeekPlan key={thisWeekKey} mealsMap={mealsMap} />
         )}
+        {activeTab === "pantry" && <Pantry />}
         {activeTab === "plan" && (
           <MealPlan
             mealsMap={mealsMap}

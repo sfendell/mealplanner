@@ -1,9 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { SHEET_EDIT_URL, SHOPPING_CHECKS_TAB, THIS_WEEK_TAB } from "../config";
+import {
+  PANTRY_TAB,
+  SHEET_EDIT_URL,
+  SHOPPING_CHECKS_TAB,
+  THIS_WEEK_TAB,
+} from "../config";
+import { cachedPantry, fetchPantry, inStockSet } from "../data/pantrySheet";
 import {
   cachedShoppingChecks,
   fetchShoppingChecks,
   mergeShoppingChecks,
+  orderCheckedLast,
   saveShoppingChecks,
 } from "../data/shoppingListSheet";
 import {
@@ -18,7 +25,7 @@ import {
   getStoredAccessToken,
   isGoogleAuthConfigured,
 } from "../lib/googleAuth";
-import type { Meal, ShoppingCheckRow, WeeklyPlanDay } from "../types";
+import type { Meal, PantryItem, ShoppingCheckRow, WeeklyPlanDay } from "../types";
 import { toTitleCase } from "../utils/format";
 import {
   dayLabel,
@@ -106,7 +113,8 @@ function checksEqual(a: ShoppingCheckRow[], b: ShoppingCheckRow[]): boolean {
     return (
       row.ingredient === other.ingredient &&
       row.quantity === other.quantity &&
-      row.checked === other.checked
+      row.checked === other.checked &&
+      row.pantryStock === other.pantryStock
     );
   });
 }
@@ -130,9 +138,23 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
   const [checksSyncPending, setChecksSyncPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [checkRows, setCheckRows] = useState<ShoppingCheckRow[]>(
-    () => cachedShoppingChecks() ?? []
+  const [pantryItems, setPantryItems] = useState<PantryItem[]>(
+    () => cachedPantry() ?? []
   );
+  const pantryReadyRef = useRef(cachedPantry() !== null);
+  const [checkRows, setCheckRows] = useState<ShoppingCheckRow[]>(() => {
+    const saved = cachedShoppingChecks() ?? [];
+    const pantry = cachedPantry();
+    if (!pantry) return saved;
+    return mergeShoppingChecks(
+      buildShoppingList(
+        mergeSavedIntoWeek(upcomingWeekDays(), initialCache ?? []),
+        Array.from(mealsMap.values())
+      ),
+      saved,
+      inStockSet(pantry)
+    );
+  });
 
   const meals = useMemo(
     () =>
@@ -151,6 +173,12 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
   const shoppingItems = useMemo(
     () => buildShoppingList(days, meals),
     [days, meals]
+  );
+
+  const inStockNames = useMemo(() => inStockSet(pantryItems), [pantryItems]);
+  const pantryNames = useMemo(
+    () => new Set(pantryItems.map((item) => item.ingredient)),
+    [pantryItems]
   );
 
   const todayKey = toDateKey(new Date());
@@ -219,18 +247,40 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     setError(null);
     setStatus(null);
     try {
-      const [savedPlan, savedChecks] = await Promise.all([
+      const pantryPromise = fetchPantry({ fresh }).then(
+        (items) => ({ ok: true as const, items }),
+        (error: unknown) => ({ ok: false as const, error })
+      );
+      const [savedPlan, savedChecks, pantryResult] = await Promise.all([
         fetchThisWeekPlan({ fresh }),
         fetchShoppingChecks({ fresh }),
+        pantryPromise,
       ]);
+      if (pantryResult.ok) {
+        pantryReadyRef.current = true;
+        setPantryItems(pantryResult.items);
+      } else {
+        console.error(pantryResult.error);
+      }
       const nextDays = mergeSavedIntoWeek(upcomingWeekDays(), savedPlan);
       if (!editedRef.current) {
         setDays(nextDays);
       }
-      setCheckRows(
-        mergeShoppingChecks(buildShoppingList(nextDays, meals), savedChecks)
+      const applyPantry = pantryResult.ok || pantryReadyRef.current;
+      const stock = inStockSet(
+        pantryResult.ok ? pantryResult.items : pantryItems
       );
+      const merged = mergeShoppingChecks(
+        buildShoppingList(nextDays, meals),
+        savedChecks,
+        stock,
+        { applyPantry }
+      );
+      setCheckRows(merged);
       checksHydratedRef.current = true;
+      if (applyPantry && !checksEqual(merged, savedChecks)) {
+        scheduleChecksSync(merged);
+      }
     } catch (err) {
       console.error(err);
       setError(
@@ -244,12 +294,14 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
   useEffect(() => {
     if (!checksHydratedRef.current) return;
     setCheckRows((prev) => {
-      const merged = mergeShoppingChecks(shoppingItems, prev);
+      const merged = mergeShoppingChecks(shoppingItems, prev, inStockNames, {
+        applyPantry: pantryReadyRef.current,
+      });
       if (checksEqual(merged, prev)) return prev;
       scheduleChecksSync(merged);
       return merged;
     });
-  }, [shoppingItems, scheduleChecksSync]);
+  }, [shoppingItems, inStockNames, scheduleChecksSync]);
 
   const promptSignIn = async () => {
     if (!isGoogleAuthConfigured()) {
@@ -267,7 +319,12 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     try {
       const token = await ensureGoogleSheetsAccess();
       setSignedIn(true);
-      const merged = mergeShoppingChecks(shoppingItems, checkRows);
+      const merged = mergeShoppingChecks(
+        shoppingItems,
+        checkRows,
+        inStockNames,
+        { applyPantry: pantryReadyRef.current }
+      );
       setCheckRows(merged);
       await saveShoppingChecks(token, merged);
     } catch (err) {
@@ -351,6 +408,15 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
     return map;
   }, [checkRows]);
 
+  const visibleShoppingItems = useMemo(
+    () =>
+      orderCheckedLast(
+        shoppingItems,
+        (item) => checkedByIngredient.get(item.name) ?? false
+      ),
+    [shoppingItems, checkedByIngredient]
+  );
+
   if (loading) {
     return (
       <div style={{ textAlign: "center", padding: "40px" }}>
@@ -408,7 +474,10 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
         Today through the next week. Meal plan is stored in{" "}
         <strong>{THIS_WEEK_TAB}</strong>. Shopping checkboxes sync to{" "}
         <strong>{SHOPPING_CHECKS_TAB}</strong> every ~20s (and after you pause
-        clicking). Unchecked when an amount changes or the item leaves the list.
+        clicking). Ingredients marked in stock on <strong>{PANTRY_TAB}</strong>{" "}
+        are checked off when they are added. Checked items move to the bottom;
+        unchecking puts them back in order. An item is unchecked when its
+        amount changes or it leaves the list.
       </p>
 
       {error && (
@@ -476,12 +545,18 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
           {shoppingItems.length === 0 ? (
             <p>Pick meals to see everything you need to buy.</p>
           ) : (
-            shoppingItems.map((item) => {
+            visibleShoppingItems.map((item, index) => {
               const checked = checkedByIngredient.get(item.name) ?? false;
+              const prev = visibleShoppingItems[index - 1];
+              const startsCheckedGroup =
+                checked &&
+                (!prev || !(checkedByIngredient.get(prev.name) ?? false));
               return (
                 <label
                   key={item.name}
-                  className="shopping-item shopping-item-checkrow"
+                  className={`shopping-item shopping-item-checkrow${
+                    startsCheckedGroup && index > 0 ? " shopping-item-sunk" : ""
+                  }`}
                 >
                   <input
                     type="checkbox"
@@ -494,6 +569,9 @@ function ThisWeekPlan({ mealsMap }: { mealsMap: Map<string, Meal> }) {
                     {item.quantity ? `${item.quantity} ` : ""}
                     {toTitleCase(item.name)}
                   </span>
+                  {pantryNames.has(item.name) && (
+                    <span className="shopping-item-pantry">Pantry</span>
+                  )}
                 </label>
               );
             })
