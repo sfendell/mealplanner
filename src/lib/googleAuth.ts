@@ -108,9 +108,9 @@ export async function requestGoogleSheetsAccess(): Promise<string> {
       },
     });
 
-    // Prompt consent the first time; reuse silent grant when possible.
-    const prompt = getStoredAccessToken() ? "" : "consent";
-    client.requestAccessToken({ prompt });
+    // Reuse the existing grant. Forcing "consent" opens Google's testing
+    // warning on every new visit, because the token only lives in this tab.
+    client.requestAccessToken();
   });
 }
 
